@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>画像コンバーター</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><path d='M7 23l6-8 4 5 3-4 5 7z' fill='white'/><circle cx='22' cy='10' r='3' fill='white'/></svg>" />
+  </head>
+  <body>
+    <header class="app-header">
+      <h1>画像コンバーター</h1>
+      <p class="tagline">形式変換・リサイズ・トリミングをブラウザ内で。画像はどこにもアップロードされません。</p>
+    </header>
+
+    <main class="layout">
+      <aside class="panel settings" id="settings" aria-label="変換設定">
+        <section>
+          <h2>出力形式</h2>
+          <div class="segmented" id="format"></div>
+          <div class="field" id="quality-field">
+            <label for="quality">画質 <output id="quality-value"></output></label>
+            <input type="range" id="quality" min="1" max="100" step="1" />
+          </div>
+        </section>
+
+        <section>
+          <h2>サイズ（解像度）</h2>
+          <div class="field">
+            <label for="preset">プリセット</label>
+            <select id="preset"></select>
+          </div>
+          <div class="field">
+            <label for="resize-mode">指定方法</label>
+            <select id="resize-mode">
+              <option value="none">元のサイズのまま</option>
+              <option value="exact">幅 × 高さ</option>
+              <option value="width">幅を指定</option>
+              <option value="height">高さを指定</option>
+              <option value="longEdge">長辺を指定</option>
+              <option value="percent">倍率（%）</option>
+            </select>
+          </div>
+
+          <div class="row" data-show="exact width height">
+            <div class="field" data-show="exact width">
+              <label for="width">幅 px</label>
+              <input type="number" id="width" min="1" max="16384" inputmode="numeric" />
+            </div>
+            <span class="times" data-show="exact">×</span>
+            <div class="field" data-show="exact height">
+              <label for="height">高さ px</label>
+              <input type="number" id="height" min="1" max="16384" inputmode="numeric" />
+            </div>
+          </div>
+          <div class="field" data-show="longEdge">
+            <label for="long-edge">長辺 px</label>
+            <input type="number" id="long-edge" min="1" max="16384" inputmode="numeric" />
+          </div>
+          <div class="field" data-show="percent">
+            <label for="percent">倍率 %</label>
+            <input type="number" id="percent" min="1" max="1000" inputmode="numeric" />
+          </div>
+
+          <label class="check" data-show="exact">
+            <input type="checkbox" id="keep-aspect" /> 縦横比を保つ（枠に収める）
+          </label>
+          <div class="field" data-show="exact" id="fit-field">
+            <label for="fit">合わせ方</label>
+            <select id="fit">
+              <option value="cover">切り抜いて埋める</option>
+              <option value="contain">全体を収める（余白あり）</option>
+              <option value="stretch">引き伸ばす</option>
+            </select>
+          </div>
+          <label class="check" data-hide="none">
+            <input type="checkbox" id="no-upscale" /> 元より大きくしない
+          </label>
+        </section>
+
+        <section>
+          <h2>背景</h2>
+          <div class="row">
+            <input type="color" id="background" aria-label="背景色" />
+            <label class="check">
+              <input type="checkbox" id="fill-background" /> 透過部分を塗りつぶす
+            </label>
+          </div>
+          <p class="hint" id="background-hint"></p>
+        </section>
+
+        <p class="note">
+          🔒 位置情報（GPS）や撮影情報などの <strong>メタデータは削除</strong> されます。スマホ写真の向きは自動で補正されます。
+        </p>
+      </aside>
+
+      <section class="workspace">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="画像を追加">
+          <input type="file" id="file-input" multiple hidden />
+          <div class="dropzone-inner">
+            <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path fill="currentColor" d="M19 15v4H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4zM11 5.83V16h2V5.83l3.59 3.58L18 8l-6-6-6 6 1.41 1.41z"/></svg>
+            <p><strong>画像をドロップ</strong>、クリックで選択、または <kbd>Ctrl</kbd>+<kbd>V</kbd> で貼り付け</p>
+            <p class="hint">PNG / JPEG / WebP / GIF / BMP / AVIF / SVG / PSD ・ 複数枚OK</p>
+          </div>
+        </div>
+
+        <div class="toolbar" id="toolbar" hidden>
+          <div class="summary" id="summary"></div>
+          <div class="progress" id="progress" hidden><div class="progress-bar" id="progress-bar"></div></div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn ghost" id="clear-all">すべて削除</button>
+            <button type="button" class="btn primary" id="download-all">すべてダウンロード（ZIP）</button>
+          </div>
+        </div>
+
+        <ul class="file-list" id="file-list"></ul>
+      </section>
+    </main>
+
+    <dialog class="crop-dialog" id="crop-dialog">
+      <form method="dialog" class="crop-form">
+        <header class="crop-header">
+          <h2>トリミング・回転</h2>
+          <span class="crop-size" id="crop-size"></span>
+        </header>
+        <div class="crop-stage"><img id="crop-image" alt="" /></div>
+        <div class="crop-tools">
+          <div class="segmented small" id="crop-aspect">
+            <button type="button" data-aspect="NaN">自由</button>
+            <button type="button" data-aspect="1">1:1</button>
+            <button type="button" data-aspect="1.3333333">4:3</button>
+            <button type="button" data-aspect="1.5">3:2</button>
+            <button type="button" data-aspect="1.7777778">16:9</button>
+            <button type="button" data-aspect="0.5625">9:16</button>
+          </div>
+          <div class="icon-buttons">
+            <button type="button" class="btn ghost" data-action="rotate-left" title="左に90°回転">⟲ 左回転</button>
+            <button type="button" class="btn ghost" data-action="rotate-right" title="右に90°回転">⟳ 右回転</button>
+            <button type="button" class="btn ghost" data-action="flip-h" title="左右反転">⇋ 左右反転</button>
+            <button type="button" class="btn ghost" data-action="flip-v" title="上下反転">⇵ 上下反転</button>
+          </div>
+        </div>
+        <footer class="crop-footer">
+          <button type="button" class="btn ghost danger" data-action="reset">編集を元に戻す</button>
+          <span class="spacer"></span>
+          <button type="submit" class="btn ghost" value="cancel">キャンセル</button>
+          <button type="button" class="btn primary" data-action="apply">適用</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
